@@ -17,9 +17,16 @@ function showView(id){currentView=id;document.querySelectorAll(".view").forEach(
 function openChat(id){active=id;if(!histories[id].length)histories[id].push({from:"them",text:current().hello});renderCharacter();renderMessages();renderList();showView("chatView");save()}
 function goChats(){renderList();showView("chatsView")}
 const AI_ENDPOINT = ""; // Позже сюда можно подключить безопасный сервер ИИ. Ключи в браузере не хранить.
-const replyMemory=Object.fromEntries(characters.map(c=>[c.id,[]]));
-function pick(list,used){const fresh=list.filter(x=>!used.includes(x));const pool=fresh.length?fresh:list;return pool[Math.floor(Math.random()*pool.length)]}
+const replyMemory=(()=>{try{const saved=JSON.parse(localStorage.getItem("ddlc-life-reply-memory")||"{}");return Object.fromEntries(characters.map(c=>[c.id,Array.isArray(saved[c.id])?saved[c.id]:[]]))}catch{return Object.fromEntries(characters.map(c=>[c.id,[]]))}})();
+function pick(list,used){
+ const norm=s=>String(s).replace(/^.*?, /,"").toLocaleLowerCase("ru").replace(/[.!?…💗🌸😄😳]/g,"").trim();
+ const fresh=list.filter(x=>!used.some(y=>norm(y)===norm(x)));
+ const pool=fresh.length?fresh:list;
+ return pool[Math.floor(Math.random()*pool.length)];
+}
 function localCharacterReply(c,history){
+ const lastAny=[...history].reverse().find(m=>m.from==="me");
+ if(lastAny?.image){const photo={sayori:"Ой, ты прислал(а) фотографию! Расскажешь, что на ней? 🌸",monika:"Интересное фото. Что ты хотел(а) мне показать?",yuri:"Какое необычное изображение... Что на нём происходит?",natsuki:"О, фото! И что это такое? 👀"};return photo[c.id]}
  const lastUser=[...history].reverse().find(m=>m.from==="me"&&!m.image);
  const raw=(lastUser?.text||"").trim(),t=raw.toLowerCase(),nick=playerNickname?playerNickname+", ":"";
  const recent=replyMemory[c.id]||[];
@@ -34,7 +41,7 @@ function localCharacterReply(c,history){
  else if(/(игр|музык|фильм|сериал|аниме)/i.test(t)){const a={sayori:["Ооо, расскажи, что тебе больше всего понравилось!","Звучит как отличный способ провести вечер. Есть любимое?"],monika:["Интересно! Что именно тебе в этом нравится?","У каждого произведения свой особенный настрой. Какое твоё любимое?"],yuri:["Атмосфера иногда значит не меньше сюжета... Что тебе запомнилось?","Мне интересно узнать, что именно тебя зацепило."],natsuki:["О, вот это уже интереснее! Что посоветуешь посмотреть или послушать?","У тебя хороший вкус? Сейчас проверим 😄"]};answer=add(a[c.id])}
  else if(/\?$/.test(raw)){const a={sayori:["Хороший вопрос! А как ты сам(а) думаешь?","Давай вместе подумаем! Что уже успел(а) узнать?"],monika:["Я бы рассмотрела это с нескольких сторон. Что для тебя здесь важнее всего?","Интересный вопрос. Какой ответ кажется тебе наиболее вероятным?"],yuri:["Хм... Тут есть несколько нюансов. Что ты уже об этом думаешь?","Позволь немного поразмышлять... А какая часть вопроса интересует тебя больше?"],natsuki:["Сразу с места в карьер? 😄 А ты сам(а) как считаешь?","Хм, дай подумать. А что бы выбрал(а) ты?"]};answer=add(a[c.id])}
  else {const a={sayori:["И что было дальше? Я хочу услышать продолжение!","Ого! А какие чувства у тебя это вызвало?","Хехе, рассказывай ещё, мне интересно!","А можешь привести пример? 💗"],monika:["Это интересное наблюдение. Что привело тебя к такой мысли?","Мне нравится ход твоих рассуждений. Можешь развить эту идею?","А что в этом для тебя самое важное?","Давай посмотрим на это с другой стороны."],yuri:["В твоих словах есть интересная мысль... Можешь раскрыть её подробнее?","Я хотела бы понять, почему ты так считаешь.","Это заставляет задуматься. Что было дальше?","Какое именно впечатление у тебя осталось?"],natsuki:["Ну, продолжай! Теперь мне интересно.","И что ты собираешься с этим делать?","Хм, ладно, звучит любопытно.","Ага! И что ещё? Не заставляй меня вытягивать подробности!"]};answer=add(a[c.id])}
- recent.push(answer);if(recent.length>5)recent.shift();replyMemory[c.id]=recent;return answer;
+ recent.push(answer);if(recent.length>5)recent.shift();replyMemory[c.id]=recent;try{localStorage.setItem("ddlc-life-reply-memory",JSON.stringify(replyMemory))}catch{}return answer;
 }
 async function requestCharacterReply(c,history){
  if(AI_ENDPOINT){try{const res=await fetch(AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({character:c.id,messages:history.slice(-16).map(m=>({role:m.from==="me"?"user":"assistant",content:m.text||"[фото]"})),nickname:playerNickname})});if(res.ok){const data=await res.json();if(typeof data.reply==="string"&&data.reply.trim())return data.reply.trim()}}catch(err){console.warn("AI endpoint unavailable; using local replies",err)}}
